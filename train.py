@@ -1,7 +1,7 @@
 import math
 import time
 import torch
-import wandb
+from torch.utils.tensorboard import SummaryWriter
 import numpy
 import random
 import argparse
@@ -190,19 +190,16 @@ def train(train_cfg, vlm_cfg):
 
     run_name = get_run_name(train_cfg, vlm_cfg)
     total_dataset_size = len(train_loader.dataset)
-    if train_cfg.log_wandb and is_master():
+    # Initialize tensorboard logger
+    writer = None
+    if train_cfg.log_tensorboard and is_master():
         if train_cfg.data_cutoff_idx is None:
             run_name = run_name.replace("full_ds", f"{total_dataset_size}samples")
-    if train_cfg.log_wandb and is_master():
-        run = wandb.init(
-            entity=train_cfg.wandb_entity,
-            project="nanoVLM",
-            config={
-                "VLMConfig": asdict(vlm_cfg),
-                "TrainConfig": asdict(train_cfg)
-            },
-            name=run_name,
-        )
+        log_dir = f"runs/{run_name}"
+        writer = SummaryWriter(log_dir)
+        # Log configurations as text
+        writer.add_text("VLMConfig", str(asdict(vlm_cfg)))
+        writer.add_text("TrainConfig", str(asdict(train_cfg)))
 
     # Initialize model
     if train_cfg.resume_from_vlm_checkpoint:
@@ -391,8 +388,10 @@ def train(train_cfg, vlm_cfg):
                     
                     if is_master():
                         print(f"Step: {global_step}, Val Loss: {avg_val_loss:.4f}, Tokens/s: {tokens_per_second:.2f}")
-                        if train_cfg.log_wandb:
-                            run.log({"val_loss": avg_val_loss, **{f"lmms_eval/{key}": value for key, value in lmms_results.items()}}, step=global_step)
+                        if train_cfg.log_tensorboard and writer:
+                            writer.add_scalar("val_loss", avg_val_loss, global_step)
+                            for key, value in lmms_results.items():
+                                writer.add_scalar(f"lmms_eval/{key}", value, global_step)
 
                 model.train()
 
@@ -423,11 +422,10 @@ def train(train_cfg, vlm_cfg):
                 else:
                     stats['min_images_per_sample'] = min(accumulated_stats['images_per_sample'])
                 
-                # MASTER ONLY: Log to wandb
-                if train_cfg.log_wandb and is_master():
-                    run.log({
-                        **{f"training_stats/{key}": value for key, value in stats.items()},
-                    }, step=global_step)
+                # MASTER ONLY: Log to tensorboard
+                if train_cfg.log_tensorboard and is_master() and writer:
+                    for key, value in stats.items():
+                        writer.add_scalar(f"training_stats/{key}", value, global_step)
                 
                 # ALL RANKS: Reset accumulators
                 for key in accumulated_stats:
@@ -441,12 +439,11 @@ def train(train_cfg, vlm_cfg):
                 else:
                     batch_loss_gathered = batch_loss
                     
-                # MASTER ONLY: Log to wandb
-                if train_cfg.log_wandb and is_master():
-                    run.log({
-                        "batch_loss": batch_loss_gathered,
-                        **({"grad_norm": grad_norm} if train_cfg.max_grad_norm is not None else {})
-                    }, step=global_step)
+                # MASTER ONLY: Log to tensorboard
+                if train_cfg.log_tensorboard and is_master() and writer:
+                    writer.add_scalar("batch_loss", batch_loss_gathered, global_step)
+                    if train_cfg.max_grad_norm is not None:
+                        writer.add_scalar("grad_norm", grad_norm, global_step)
                 
             if is_update_step:
                 global_step += 1
@@ -467,10 +464,10 @@ def train(train_cfg, vlm_cfg):
         epoch_tokens_per_second = total_tokens_processed / epoch_duration
 
         if is_master():
-            if train_cfg.log_wandb:
-                run.log({"epoch_loss": avg_train_loss,
-                         "epoch_duration": epoch_duration,
-                         "epoch_tokens_per_second": epoch_tokens_per_second})
+            if train_cfg.log_tensorboard and writer:
+                writer.add_scalar("epoch_loss", avg_train_loss, global_step)
+                writer.add_scalar("epoch_duration", epoch_duration, global_step)
+                writer.add_scalar("epoch_tokens_per_second", epoch_tokens_per_second, global_step)
 
             print(f"Epoch: {epoch}, Step: {global_step}/{train_cfg.max_training_steps}, Train Loss: {avg_train_loss:.4f} | Time: {epoch_duration:.2f}s | T/s: {epoch_tokens_per_second:.2f}")
 
@@ -484,16 +481,12 @@ def train(train_cfg, vlm_cfg):
         print(f"Average time per epoch: {avg_epoch_time:.2f}s")
         print(f"Average time per sample: {avg_time_per_sample:.4f}s")
 
-        # Push the best model to the hub (Please set your user name in the config!)
-        if vlm_cfg.hf_repo_name is not None:
-            print("Training complete. Pushing model to Hugging Face Hub...")
-            hf_model = VisionLanguageModel.from_pretrained(os.path.join(vlm_cfg.vlm_checkpoint_path, run_name))
-            hf_model.push_to_hub(vlm_cfg.hf_repo_name)
+        # Model saved locally - HuggingFace Hub publishing removed
 
-        if train_cfg.log_wandb:
-            run.summary["avg_epoch_time"] = avg_epoch_time
-            run.summary["avg_time_per_sample"] = avg_time_per_sample
-            run.finish()
+        if train_cfg.log_tensorboard and writer:
+            writer.add_scalar("summary/avg_epoch_time", avg_epoch_time)
+            writer.add_scalar("summary/avg_time_per_sample", avg_time_per_sample)
+            writer.close()
 
 def main():
     parser = argparse.ArgumentParser()
@@ -501,9 +494,9 @@ def main():
     parser.add_argument('--lr_backbones', type=float, help='Learning rate for the backbones')
     parser.add_argument('--vlm_checkpoint_path', type=str, help='Path to the VLM checkpoint for loading or saving')
     parser.add_argument('--compile', type=bool, help='Use torch.compile to optimize the model')
-    parser.add_argument('--log_wandb', type=bool, help='Log to wandb')
+    parser.add_argument('--log_tensorboard', type=bool, help='Log to tensorboard')
     parser.add_argument('--resume_from_vlm_checkpoint', type=bool, default=False, help='Resume training from VLM checkpoint specified by vlm_checkpoint_path (or default if not provided)')
-    parser.add_argument('--no_log_wandb', action='store_true', help='Do not log to wandb')
+    parser.add_argument('--no_log_tensorboard', action='store_true', help='Do not log to tensorboard')
 
     args = parser.parse_args()
 
@@ -518,8 +511,8 @@ def main():
         vlm_cfg.vlm_checkpoint_path = args.vlm_checkpoint_path
     if args.compile is not None:
         train_cfg.compile = args.compile
-    if args.no_log_wandb is True:
-        train_cfg.log_wandb = False
+    if args.no_log_tensorboard is True:
+        train_cfg.log_tensorboard = False
 
     if args.resume_from_vlm_checkpoint and args.vlm_checkpoint_path is not None:
         train_cfg.resume_from_vlm_checkpoint = True

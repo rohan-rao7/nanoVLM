@@ -132,9 +132,9 @@ args = argparse.Namespace(
 results = cli_evaluate(args)
 ```
 
-## Hub integration
+## Model Loading
 
-**nanoVLM** comes with handy methods to load and save the model from the Hugging Face Hub.
+**nanoVLM** supports loading pretrained models from the Hugging Face Hub.
 
 ### Pretrained weights
 
@@ -147,20 +147,6 @@ from models.vision_language_model import VisionLanguageModel
 model = VisionLanguageModel.from_pretrained("lusxvr/nanoVLM-450M")
 ```
 
-### Push to hub
-
-Once you've trained a **nanoVLM** model, you might want to share it on the Hugging Face Hub. You can easily do that with:
-
-```python
-... # Load and train your model
-
-# Push it to `username/my-awesome-nanovlm-model` repo
-model.push_to_hub("my-awesome-nanovlm-model")
-```
-
-The model will be saved on the Hub as a config file `config.json` and a weights file `model.safetensors`. A modelcard `README.md` will also be generated for you with some high-level information. Feel free to update it manually to explain your work.
-
-If the repo does not exist, it will be created for you. By default the repo will be public. You can pass `private=True` if you don't want to share publicly.
 
 
 ### Local save/load

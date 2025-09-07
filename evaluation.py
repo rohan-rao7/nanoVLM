@@ -236,12 +236,7 @@ def parse_eval_args() -> argparse.Namespace:
         default="Asia/Singapore",
         help="Timezone for datetime string, e.g. Asia/Singapore, America/New_York, America/Los_Angeles. You can check the full list via `import pytz; print(pytz.common_timezones)`",
     )
-    parser.add_argument(
-        "--hf_hub_log_args",
-        type=str,
-        default="",
-        help="Comma separated string arguments passed to Hugging Face Hub's log function, e.g. `hub_results_org=EleutherAI,hub_repo_name=lm-eval-results`",
-    )
+    # HuggingFace Hub logging removed
     parser.add_argument(
         "--predict_only",
         "-x",
@@ -382,16 +377,8 @@ def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> None:
         eval_logger.info(f"Including path: {args.include_path}")
     task_manager = TaskManager(args.verbosity, include_path=args.include_path, model_name=args.model)
 
-    # update the evaluation tracker args with the output path and the HF token
-    if args.output_path:
-        args.hf_hub_log_args += f",output_path={args.output_path}"
-    if os.environ.get("HF_TOKEN", None):
-        args.hf_hub_log_args += f",token={os.environ.get('HF_TOKEN')}"
-
-    evaluation_tracker_args = simple_parse_args_string(args.hf_hub_log_args)
-    eval_logger.info(f"Evaluation tracker args: {evaluation_tracker_args}")
-
-    evaluation_tracker = EvaluationTracker(**evaluation_tracker_args)
+    # Evaluation tracker setup simplified - no hub logging
+    evaluation_tracker = EvaluationTracker()
 
     if args.predict_only:
         args.log_samples = True
@@ -407,8 +394,7 @@ def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> None:
     if args.include_path is not None:
         eval_logger.info(f"Including path: {args.include_path}")
 
-    if "push_samples_to_hub" in evaluation_tracker_args and not args.log_samples:
-        eval_logger.warning("Pushing samples to the Hub requires --log_samples to be set. Samples will not be pushed to the Hub.")
+    # Hub push functionality removed
 
     if args.limit:
         eval_logger.warning(" --limit SHOULD ONLY BE USED FOR TESTING." "REAL METRICS SHOULD NOT BE COMPUTED USING LIMIT.")
@@ -536,8 +522,7 @@ def cli_evaluate_single(args: Union[argparse.Namespace, None] = None) -> None:
             for task_name, config in results["configs"].items():
                 evaluation_tracker.save_results_samples(task_name=task_name, samples=samples[task_name])
 
-        if evaluation_tracker.push_results_to_hub or evaluation_tracker.push_samples_to_hub:
-            evaluation_tracker.recreate_metadata_card()
+        # Hub push functionality removed
 
         return results, samples
     return None, None

@@ -1,0 +1,52 @@
+# Ignore virtual environments
+.venv/
+venv/
+__pycache__/
+*.pyc
+*.pyo
+
+# Ignore git files
+.git/
+.gitignore
+
+# Ignore build artifacts
+*.egg-info/
+build/
+dist/
+
+# Ignore IDE files
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# Ignore logs and checkpoints
+runs/
+logs/
+checkpoints/
+wandb/
+*.log
+
+# Ignore data files and models
+*.pth
+*.pt
+*.safetensors
+*.bin
+
+# Ignore large datasets
+data/cache/
+.cache/
+
+# Ignore temporary files
+*.tmp
+*.temp
+.DS_Store
+Thumbs.db
+
+# Ignore nix files
+.direnv/
+result
+result-*
+
+# Ignore notebook checkpoints
+.ipynb_checkpoints/

@@ -255,35 +255,7 @@ class VisionLanguageModel(nn.Module):
         # Save weights as safetensors
         save_model(self, os.path.join(save_directory, "model.safetensors"))
 
-    def push_to_hub(self, repo_id: str, private: bool = False) -> None:
-        """
-        Push the model and configuration to the Hugging Face Hub.
-
-        Args:
-            repo_id (str): The repo ID on the Hugging Face Hub.
-        """
-        from huggingface_hub import create_repo, upload_folder
-
-        # Create repo
-        repo_url = create_repo(repo_id=repo_id, private=private, exist_ok=True)
-        repo_id = repo_url.repo_id
-        print("Created repo: ", repo_url)
-
-        with tempfile.TemporaryDirectory() as save_path:
-            # Save to tmp directory
-            self.save_pretrained(save_path)
-
-            # Save model card
-            with open(os.path.join(save_path, "README.md"), "w") as f:
-                f.write(MODEL_CARD_TEMPLATE.format(repo_id=repo_id))
-
-            # Upload
-            return upload_folder(
-                repo_id=repo_id,
-                repo_type="model",
-                folder_path=save_path,
-                commit_message="Upload nanoVLM using push_to_hub",
-            )
+    # push_to_hub method removed - model saving is local only
 
 
 MODEL_CARD_TEMPLATE = """

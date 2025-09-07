@@ -13,6 +13,7 @@ wheels/
 .ruff_cache
 wandb/
 logs/
+runs/  # tensorboard logs
 *.csv
 .vscode
 
@@ -29,3 +30,8 @@ results/
 *.arrow
 /shards/*
 *.png
+
+# Nix
+.direnv/
+result
+result-*
